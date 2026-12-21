@@ -16,7 +16,6 @@ import {
   LogOut,
   MapPin,
   Mic,
-  MicOff,
   Minus,
   PackageCheck,
   Plus,
@@ -154,11 +153,12 @@ export default function TwiggyGenieApp() {
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
   const [chatInput, setChatInput] = useState('');
 
-  // Bonus: Voice Ordering (Speech-to-Text & Text-to-Speech)
+  // Bonus: Voice Ordering (MediaRecorder + Gemini Transcription & TTS)
   const [isListening, setIsListening] = useState(false);
+  const [isTranscribing, setIsTranscribing] = useState(false);
   const [ttsEnabled, setTtsEnabled] = useState(false);
   const [voiceError, setVoiceError] = useState('');
-  const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const fetchAppData = useCallback(async () => {
@@ -337,73 +337,70 @@ export default function TwiggyGenieApp() {
     if (res.ok) fetchAppData();
   }
 
-  function handleVoiceInput() {
-    if (isListening && recognitionRef.current) {
-      recognitionRef.current.stop();
+  async function handleVoiceInput() {
+    if (isListening && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
       return;
     }
 
     setVoiceError('');
-    const SpeechRecognition =
-      (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
-        .SpeechRecognition ||
-      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
-
-    if (!SpeechRecognition) {
-      setVoiceError('Voice recognition is not supported in this browser. Try Chrome or Edge.');
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      setVoiceError('Microphone recording is unavailable in this browser. Try opening http://localhost:3000 in Chrome or Edge.');
       return;
     }
 
-    const recognition = new SpeechRecognition() as {
-      lang: string;
-      interimResults: boolean;
-      maxAlternatives: number;
-      onstart: () => void;
-      onend: () => void;
-      onerror: (e: { error: string }) => void;
-      onresult: (e: {
-        results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
-      }) => void;
-      start: () => void;
-      stop: () => void;
-    };
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const chunks: BlobPart[] = [];
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
 
-    recognitionRef.current = recognition;
-    recognition.lang = 'en-IN';
-    recognition.interimResults = true;
-    recognition.maxAlternatives = 1;
-    recognition.onstart = () => setIsListening(true);
-    recognition.onend = () => {
-      setIsListening(false);
-      recognitionRef.current = null;
-    };
-    recognition.onerror = (e) => {
-      setIsListening(false);
-      if (e.error !== 'aborted') {
-        setVoiceError(`Mic error: ${e.error}. Please allow microphone access.`);
-      }
-    };
-    recognition.onresult = (event) => {
-      let interim = '';
-      let finalTranscript = '';
-      for (let i = 0; i < event.results.length; i++) {
-        const res = event.results[i];
-        const text = res[0]?.transcript ?? '';
-        if (res.isFinal) {
-          finalTranscript += text;
-        } else {
-          interim += text;
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) chunks.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        setIsListening(false);
+        stream.getTracks().forEach((t) => t.stop());
+        mediaRecorderRef.current = null;
+
+        if (chunks.length === 0) return;
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        setIsTranscribing(true);
+        try {
+          const form = new FormData();
+          form.append('audio', blob, 'voice.webm');
+          const res = await fetch('/api/voice', { method: 'POST', body: form });
+          const data = await res.json();
+          if (!res.ok) {
+            setVoiceError(data.error ?? 'Voice transcription failed.');
+            return;
+          }
+          if (data.transcript) {
+            setTtsEnabled(true);
+            handleSendChat(data.transcript);
+          } else {
+            setVoiceError('Could not hear any speech. Please try again.');
+          }
+        } catch {
+          setVoiceError('Failed to send audio for transcription.');
+        } finally {
+          setIsTranscribing(false);
         }
+      };
+
+      recorder.start();
+      setIsListening(true);
+    } catch (err) {
+      const name = err instanceof Error ? err.name : '';
+      if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+        setVoiceError('Microphone permission is blocked in this browser pane. Open http://localhost:3000 in Chrome/Edge and allow mic access.');
+      } else if (name === 'NotFoundError') {
+        setVoiceError('No microphone device found.');
+      } else {
+        setVoiceError('Could not access microphone. Try opening http://localhost:3000 in Chrome/Edge.');
       }
-      if (interim) {
-        setChatInput(interim);
-      }
-      if (finalTranscript.trim()) {
-        setTtsEnabled(true);
-        handleSendChat(finalTranscript.trim());
-      }
-    };
-    recognition.start();
+    }
   }
 
   function copyMcpToken() {
@@ -806,7 +803,13 @@ export default function TwiggyGenieApp() {
             {isListening && (
               <div className="mb-2 flex items-center gap-2 text-xs text-red-400">
                 <span className="h-2 w-2 animate-ping rounded-full bg-red-500" />
-                Listening... speak your order (auto-sends when done, click mic to stop)
+                Recording voice... click the mic button again when done speaking
+              </div>
+            )}
+            {isTranscribing && (
+              <div className="mb-2 flex items-center gap-2 text-xs text-orange-400">
+                <Sparkles className="h-3.5 w-3.5 animate-spin" />
+                Transcribing with Gemini...
               </div>
             )}
             {voiceError && (
