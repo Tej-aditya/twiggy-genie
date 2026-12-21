@@ -157,6 +157,8 @@ export default function TwiggyGenieApp() {
   // Bonus: Voice Ordering (Speech-to-Text & Text-to-Speech)
   const [isListening, setIsListening] = useState(false);
   const [ttsEnabled, setTtsEnabled] = useState(false);
+  const [voiceError, setVoiceError] = useState('');
+  const recognitionRef = useRef<{ stop: () => void } | null>(null);
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   const fetchAppData = useCallback(async () => {
@@ -222,9 +224,11 @@ export default function TwiggyGenieApp() {
   }, []);
 
   useEffect(() => {
-    if (user) {
-      fetchAppData();
-    }
+    if (!user) return;
+    const timer = setTimeout(() => {
+      void fetchAppData();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [user, fetchAppData]);
 
   // G3: Live order tracking poll every 5s when there is an active order
@@ -334,32 +338,69 @@ export default function TwiggyGenieApp() {
   }
 
   function handleVoiceInput() {
+    if (isListening && recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
+
+    setVoiceError('');
     const SpeechRecognition =
       (window as unknown as { SpeechRecognition?: new () => unknown; webkitSpeechRecognition?: new () => unknown })
         .SpeechRecognition ||
       (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert('Voice recognition is not supported in this browser. Try Chrome or Edge.');
+      setVoiceError('Voice recognition is not supported in this browser. Try Chrome or Edge.');
       return;
     }
 
     const recognition = new SpeechRecognition() as {
       lang: string;
       interimResults: boolean;
+      maxAlternatives: number;
       onstart: () => void;
       onend: () => void;
-      onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+      onerror: (e: { error: string }) => void;
+      onresult: (e: {
+        results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
+      }) => void;
       start: () => void;
+      stop: () => void;
     };
+
+    recognitionRef.current = recognition;
     recognition.lang = 'en-IN';
-    recognition.interimResults = false;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
     recognition.onstart = () => setIsListening(true);
-    recognition.onend = () => setIsListening(false);
+    recognition.onend = () => {
+      setIsListening(false);
+      recognitionRef.current = null;
+    };
+    recognition.onerror = (e) => {
+      setIsListening(false);
+      if (e.error !== 'aborted') {
+        setVoiceError(`Mic error: ${e.error}. Please allow microphone access.`);
+      }
+    };
     recognition.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript;
-      if (transcript) {
-        setChatInput(transcript);
+      let interim = '';
+      let finalTranscript = '';
+      for (let i = 0; i < event.results.length; i++) {
+        const res = event.results[i];
+        const text = res[0]?.transcript ?? '';
+        if (res.isFinal) {
+          finalTranscript += text;
+        } else {
+          interim += text;
+        }
+      }
+      if (interim) {
+        setChatInput(interim);
+      }
+      if (finalTranscript.trim()) {
+        setTtsEnabled(true);
+        handleSendChat(finalTranscript.trim());
       }
     };
     recognition.start();
@@ -762,6 +803,15 @@ export default function TwiggyGenieApp() {
             }}
             className="border-t border-zinc-800/80 bg-[#0E1119] p-3 sm:p-4"
           >
+            {isListening && (
+              <div className="mb-2 flex items-center gap-2 text-xs text-red-400">
+                <span className="h-2 w-2 animate-ping rounded-full bg-red-500" />
+                Listening... speak your order (auto-sends when done, click mic to stop)
+              </div>
+            )}
+            {voiceError && (
+              <div className="mb-2 text-xs text-amber-400">{voiceError}</div>
+            )}
             <div className="flex items-center gap-2 rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 focus-within:border-orange-500">
               <button
                 type="button"
