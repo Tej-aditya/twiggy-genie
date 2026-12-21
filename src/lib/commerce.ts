@@ -20,6 +20,19 @@ export class CommerceError extends Error {
   }
 }
 
+export function isBreakfastDish(name: string, category: string): boolean {
+  const n = name.toLowerCase();
+  const c = category.toLowerCase();
+  return (
+    c.includes('breakfast') ||
+    n.includes('idli') ||
+    n.includes('dosa') ||
+    n.includes('poha') ||
+    n.includes('upma') ||
+    n.includes('pancake')
+  );
+}
+
 export async function searchRestaurants(
   user: User,
   params: {
@@ -30,6 +43,7 @@ export async function searchRestaurants(
     minRating?: number;
     maxEtaMinutes?: number;
     query?: string;
+    mealTime?: 'breakfast' | 'lunch' | 'snack' | 'dinner';
     includeClosed?: boolean;
     limit?: number;
   }
@@ -52,6 +66,11 @@ export async function searchRestaurants(
   const userAllergens = safeJsonParseArray(user.allergens);
   const queryLower = params.query?.trim().toLowerCase() ?? '';
   const cuisineLower = params.cuisine?.trim().toLowerCase() ?? '';
+  const excludeBreakfast =
+    params.mealTime === 'lunch' ||
+    params.mealTime === 'dinner' ||
+    queryLower.includes('lunch') ||
+    queryLower.includes('dinner');
 
   const results = restaurants
     .map((r) => {
@@ -63,7 +82,8 @@ export async function searchRestaurants(
           const dietOk = isDishAllowedForDiet(user.diet, d.dietType, d.isJainFriendly);
           const allergenOk = findAllergenConflict(userAllergens, dishAllergens).length === 0;
           const priceOk = params.maxPrice ? d.price <= params.maxPrice : true;
-          return dietOk && allergenOk && priceOk;
+          const mealOk = excludeBreakfast ? !isBreakfastDish(d.name, d.category) : true;
+          return dietOk && allergenOk && priceOk && mealOk;
         })
         .sort((a, b) => {
           // Prioritize dishes matching the search query first
@@ -134,6 +154,7 @@ export async function getMenu(
     spiceLevel?: string;
     maxPrice?: number;
     safeOnly?: boolean;
+    mealTime?: 'breakfast' | 'lunch' | 'snack' | 'dinner';
   }
 ) {
   const restaurant = await prisma.restaurant.findUnique({
@@ -156,6 +177,11 @@ export async function getMenu(
 
   const queryLower = params.query?.trim().toLowerCase() ?? '';
   const spiceLower = params.spiceLevel?.trim().toLowerCase() ?? '';
+  const excludeBreakfast =
+    params.mealTime === 'lunch' ||
+    params.mealTime === 'dinner' ||
+    queryLower.includes('lunch') ||
+    queryLower.includes('dinner');
 
   const dishes = restaurant.dishes
     .map((d) => {
@@ -188,6 +214,7 @@ export async function getMenu(
     })
     .filter((d) => {
       if (params.safeOnly && !d.safeForUser) return false;
+      if (excludeBreakfast && isBreakfastDish(d.name, d.category)) return false;
       if (params.maxPrice && d.price > params.maxPrice) return false;
       if (spiceLower && d.spiceLevel.toLowerCase() !== spiceLower) return false;
       if (queryLower && !d.name.toLowerCase().includes(queryLower) && !d.category.toLowerCase().includes(queryLower)) {

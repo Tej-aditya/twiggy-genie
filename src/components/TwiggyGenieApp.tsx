@@ -16,6 +16,7 @@ import {
   LogOut,
   MapPin,
   Mic,
+  MicOff,
   Minus,
   PackageCheck,
   Plus,
@@ -819,12 +820,12 @@ export default function TwiggyGenieApp() {
               <button
                 type="button"
                 onClick={handleVoiceInput}
-                title={isListening ? 'Listening... click to stop' : 'Voice Ordering (Speech-to-Text)'}
+                title={isListening ? 'Listening... click to stop' : 'Mic is off — click to speak'}
                 className={`rounded-lg p-1.5 transition ${
                   isListening ? 'bg-red-500/20 text-red-400' : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                <Mic className={`h-4 w-4 ${isListening ? 'animate-pulse' : ''}`} />
+                {isListening ? <Mic className="h-4 w-4 animate-pulse" /> : <MicOff className="h-4 w-4" />}
               </button>
 
               <input

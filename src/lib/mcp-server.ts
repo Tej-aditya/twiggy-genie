@@ -50,6 +50,7 @@ export function createTwiggyMcpServer(user: User) {
         minRating: z.number().optional().describe('Minimum restaurant rating (e.g. 4.0)'),
         maxEtaMinutes: z.number().optional().describe('Maximum delivery ETA in minutes'),
         query: z.string().optional().describe('Keyword query for restaurant, area, or dish name'),
+        mealTime: z.enum(['breakfast', 'lunch', 'snack', 'dinner']).optional().describe('Meal time context; lunch/dinner excludes breakfast items like idli/dosa'),
         includeClosed: z.boolean().optional().describe('Include closed restaurants in search results'),
       },
     },
@@ -74,6 +75,7 @@ export function createTwiggyMcpServer(user: User) {
         spiceLevel: z.enum(['mild', 'medium', 'spicy', 'extra_spicy']).optional(),
         maxPrice: z.number().optional().describe('Max dish price in INR'),
         safeOnly: z.boolean().optional().describe('Only return dishes safe for user diet and allergens'),
+        mealTime: z.enum(['breakfast', 'lunch', 'snack', 'dinner']).optional().describe('Meal time context; lunch/dinner excludes breakfast items'),
       },
     },
     async (args) => {

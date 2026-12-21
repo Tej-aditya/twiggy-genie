@@ -77,6 +77,7 @@ RULES & BEHAVIOR:
    - If diet is "jain": ONLY suggest and add jain-friendly dishes.
    - If diet is "eggetarian": suggest veg, jain, or eggetarian dishes (never meat/seafood).
    - If diet is "nonveg": include/prioritize non-veg dishes when they ask for non-veg or general recommendations, and give veg dishes if they explicitly ask for veg.
+3. MEAL APPROPRIATENESS: When the user asks for lunch or dinner (or it is lunch/dinner time and they ask for a meal), pass mealTime: "lunch" or "dinner" to search_restaurants and get_menu, and NEVER suggest breakfast items (like Masala Dosa or Ghee Roast Idli) unless they explicitly ask for dosa, idli, or breakfast. Suggest proper lunch/dinner mains, curries, biryani, bowls, wraps, or pasta.
 3. If the user speaks in Hinglish (e.g., "kuch spicy aur veg mangwa do 300 ke andar"), understand naturally and reply warmly in the same language/style.
 3. If a request is genuinely ambiguous (e.g. "order food" with no clue of cuisine, mood, or budget), ask ONE concise clarifying question before adding items.
 4. For multi-turn edits ("make it two", "swap the paneer for something less spicy"), inspect the cart with view_cart and update/replace items cleanly.
@@ -109,17 +110,19 @@ RULES & BEHAVIOR:
           minRating: z.number().optional(),
           maxEtaMinutes: z.number().optional(),
           query: z.string().optional(),
+          mealTime: z.enum(['breakfast', 'lunch', 'snack', 'dinner']).optional(),
         }),
         execute: async (args) => wrapTool(() => searchRestaurants(user, args)),
       }),
       get_menu: tool({
-        description: 'Get menu for a restaurantId with optional filters for query, spiceLevel, maxPrice, safeOnly.',
+        description: 'Get menu for a restaurantId with optional filters for query, spiceLevel, maxPrice, safeOnly, mealTime.',
         inputSchema: z.object({
           restaurantId: z.string(),
           query: z.string().optional(),
           spiceLevel: z.enum(['mild', 'medium', 'spicy', 'extra_spicy']).optional(),
           maxPrice: z.number().optional(),
           safeOnly: z.boolean().optional(),
+          mealTime: z.enum(['breakfast', 'lunch', 'snack', 'dinner']).optional(),
         }),
         execute: async (args) => wrapTool(() => getMenu(user, args)),
       }),
