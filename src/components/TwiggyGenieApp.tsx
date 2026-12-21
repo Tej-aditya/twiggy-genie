@@ -20,13 +20,18 @@ import {
   Minus,
   PackageCheck,
   Plus,
+  ReceiptText,
+  Search,
   Send,
   ShieldCheck,
   ShoppingBag,
+  ShoppingCart,
   Sparkles,
   Store,
   Trash2,
+  Truck,
   User as UserIcon,
+  UtensilsCrossed,
   Volume2,
   VolumeX,
   Wrench,
@@ -98,6 +103,30 @@ const QUICK_PROMPTS = [
   { label: 'High Value (>₹2k)', prompt: 'Order 2 Royal Family Feast Platters for a party' },
   { label: 'My Usual', prompt: 'What was my usual order? Suggest something similar.' },
 ];
+
+function getToolIcon(toolName: string) {
+  switch (toolName) {
+    case 'search_restaurants':
+      return <Search className="h-3.5 w-3.5 text-sky-400" />;
+    case 'get_menu':
+      return <UtensilsCrossed className="h-3.5 w-3.5 text-amber-400" />;
+    case 'add_to_cart':
+      return <ShoppingCart className="h-3.5 w-3.5 text-orange-400" />;
+    case 'view_cart':
+    case 'update_cart_quantity':
+      return <ShoppingBag className="h-3.5 w-3.5 text-orange-300" />;
+    case 'preview_order':
+      return <ReceiptText className="h-3.5 w-3.5 text-violet-400" />;
+    case 'place_order':
+      return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />;
+    case 'track_order':
+      return <Truck className="h-3.5 w-3.5 text-cyan-400" />;
+    case 'cancel_order':
+      return <XCircle className="h-3.5 w-3.5 text-red-400" />;
+    default:
+      return <Wrench className="h-3.5 w-3.5 text-orange-400" />;
+  }
+}
 
 export default function TwiggyGenieApp() {
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -676,7 +705,7 @@ export default function TwiggyGenieApp() {
                             className="flex w-full items-center justify-between gap-2 font-mono"
                           >
                             <span className="flex items-center gap-1.5">
-                              <Wrench className="h-3.5 w-3.5 text-orange-400" />
+                              {getToolIcon(toolName)}
                               <span className="font-semibold text-white">{toolName}</span>
                               {toolPart.state === 'output-available' ? (
                                 hasError ? (
