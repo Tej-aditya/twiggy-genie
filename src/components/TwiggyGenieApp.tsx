@@ -31,6 +31,7 @@ import {
   Trash2,
   Truck,
   User as UserIcon,
+  Users,
   UtensilsCrossed,
   Volume2,
   VolumeX,
@@ -164,6 +165,8 @@ export default function TwiggyGenieApp() {
   const [copiedToken, setCopiedToken] = useState(false);
   const [expandedTools, setExpandedTools] = useState<Record<string, boolean>>({});
   const [chatInput, setChatInput] = useState('');
+  const [groupCode, setGroupCode] = useState('');
+  const [liveStatusBanner, setLiveStatusBanner] = useState('');
 
   // Bonus: Voice Ordering (MediaRecorder + Gemini Transcription & TTS)
   const [isListening, setIsListening] = useState(false);
@@ -244,14 +247,26 @@ export default function TwiggyGenieApp() {
     return () => clearTimeout(timer);
   }, [user, fetchAppData]);
 
-  // G3: Live order tracking poll every 5s when there is an active order
+  // G3: Native SSE live order tracking pushed into UI & chat
+  const activeOrderId = orders.find((o) => !['DELIVERED', 'CANCELLED'].includes(o.status))?.orderId;
   useEffect(() => {
-    if (!user) return;
-    const hasActiveOrder = orders.some((o) => !['DELIVERED', 'CANCELLED'].includes(o.status));
-    if (!hasActiveOrder) return;
-    const interval = setInterval(fetchAppData, 5000);
-    return () => clearInterval(interval);
-  }, [user, orders, fetchAppData]);
+    if (!user || !activeOrderId) return;
+    const es = new EventSource(`/api/commerce/orders/${activeOrderId}/stream`);
+    es.onmessage = (event) => {
+      try {
+        const updated = JSON.parse(event.data) as { orderId: string; restaurantName: string; status: string; etaMinutes: number };
+        setLiveStatusBanner(`Live Order Update (${updated.restaurantName}): ${updated.status} · ETA ${updated.etaMinutes} min`);
+        setOrders((prev) =>
+          prev.map((o) => (o.orderId === updated.orderId ? { ...o, status: updated.status } : o))
+        );
+      } catch {
+        // ignore malformed SSE chunk
+      }
+    };
+    return () => {
+      es.close();
+    };
+  }, [user, activeOrderId]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -342,6 +357,32 @@ export default function TwiggyGenieApp() {
     });
     if (placeRes.ok) {
       fetchAppData();
+    }
+  }
+
+  async function handleStartGroupOrder() {
+    const res = await fetch('/api/group', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ restaurantId: cart?.restaurant?.id }),
+    });
+    if (res.ok) {
+      const data = (await res.json()) as { code: string; sharePath: string };
+      setGroupCode(data.code);
+      const url = `${window.location.origin}${data.sharePath}`;
+      navigator.clipboard?.writeText(url).catch(() => {});
+    }
+  }
+
+  async function handleSyncGroupOrder() {
+    if (!groupCode) return;
+    const res = await fetch(`/api/group/${groupCode}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'sync_to_cart' }),
+    });
+    if (res.ok) {
+      await fetchAppData();
     }
   }
 
@@ -828,6 +869,18 @@ export default function TwiggyGenieApp() {
             }}
             className="border-t border-zinc-800/80 bg-[#0E1119] p-3 sm:p-4"
           >
+            {liveStatusBanner && (
+              <div className="mb-2 flex items-center justify-between rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-1.5 text-xs text-emerald-300">
+                <span>{liveStatusBanner}</span>
+                <button
+                  type="button"
+                  onClick={() => setLiveStatusBanner('')}
+                  className="text-[11px] text-emerald-400 hover:underline"
+                >
+                  Dismiss
+                </button>
+              </div>
+            )}
             {isListening && (
               <div className="mb-2 flex items-center gap-2 text-xs text-red-400">
                 <span className="h-2 w-2 animate-ping rounded-full bg-red-500" />
@@ -895,19 +948,47 @@ export default function TwiggyGenieApp() {
         <aside className="flex min-h-0 flex-col border-l border-zinc-800/80 bg-[#0C0F16] lg:col-span-3">
           {/* Live Cart */}
           <div className="border-b border-zinc-800/80 p-4">
-            <div className="mb-3 flex items-center justify-between">
+            <div className="mb-3 flex items-center justify-between gap-2">
               <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
                 <ShoppingBag className="h-3.5 w-3.5 text-orange-400" /> Live Cart
               </h2>
-              {cart && !cart.empty && (
+              <div className="flex items-center gap-2">
                 <button
-                  onClick={handleClearCart}
-                  className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-red-400"
+                  onClick={handleStartGroupOrder}
+                  title="Create shareable Group Order link for friends"
+                  className="inline-flex items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] text-zinc-300 hover:border-orange-500/50 hover:text-white"
                 >
-                  <Trash2 className="h-3 w-3" /> Clear
+                  <Users className="h-3 w-3 text-orange-400" /> Group
                 </button>
-              )}
+                {cart && !cart.empty && (
+                  <button
+                    onClick={handleClearCart}
+                    className="inline-flex items-center gap-1 text-[11px] text-zinc-400 hover:text-red-400"
+                  >
+                    <Trash2 className="h-3 w-3" /> Clear
+                  </button>
+                )}
+              </div>
             </div>
+
+            {groupCode && (
+              <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-orange-500/30 bg-orange-500/10 px-2.5 py-2 text-[11px]">
+                <a
+                  href={`/group/${groupCode}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="font-medium text-orange-300 underline"
+                >
+                  Share /group/{groupCode} (copied!)
+                </a>
+                <button
+                  onClick={handleSyncGroupOrder}
+                  className="rounded bg-orange-500 px-2 py-0.5 font-semibold text-white hover:bg-orange-400"
+                >
+                  Sync
+                </button>
+              </div>
+            )}
 
             {!cart || cart.empty ? (
               <div className="rounded-xl border border-dashed border-zinc-800 p-4 text-center text-xs text-zinc-500">

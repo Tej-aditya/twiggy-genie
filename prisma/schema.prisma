@@ -126,3 +126,29 @@ model Order {
 
   @@index([userId])
 }
+
+model GroupOrder {
+  id           String           @id @default(cuid())
+  code         String           @unique
+  hostUserId   String
+  restaurantId String?
+  status       String           @default("OPEN") // OPEN | LOCKED
+  createdAt    DateTime         @default(now())
+
+  items        GroupOrderItem[]
+}
+
+model GroupOrderItem {
+  id           String     @id @default(cuid())
+  groupOrderId String
+  friendName   String
+  dishId       String
+  dishName     String
+  price        Int
+  quantity     Int        @default(1)
+  createdAt    DateTime   @default(now())
+
+  groupOrder   GroupOrder @relation(fields: [groupOrderId], references: [id], onDelete: Cascade)
+
+  @@index([groupOrderId])
+}
