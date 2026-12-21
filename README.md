@@ -86,14 +86,14 @@ With the server running (`npm run dev` or `npm start`), execute:
 npx tsx scripts/eval.ts
 ```
 
-### Latest Eval Results (`30` intents from `data/sample-intents.json`)
+### Latest Eval Results (`40` official intents from `twiggy_genie_v1/intents.json`)
 | Metric | Result |
 | :--- | :--- |
-| Intents Evaluated | 30 |
-| Task Success Rate | **100.0% (30/30)** |
+| Intents Evaluated | 40 |
+| Task Success Rate | **97.5% (39/40)** |
 | Constraint Violations | **0** |
-| Avg Tool Calls / Task | **4.40** |
-| Avg Latency | **208 ms** |
+| Avg Tool Calls / Task | **5.63** |
+| Avg Latency | **85 ms** |
 | Est. Cost (MCP-only / Gemini 2.5 Flash) | **$0.0000** (MCP) / **~$0.0004/task** (LLM) |
 
 ---

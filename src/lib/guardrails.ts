@@ -19,18 +19,31 @@ export function isDishAllowedForDiet(userDiet: string, dishDietType: string, isJ
   if (normalizedUser === 'veg') {
     return normalizedDish === 'veg' || normalizedDish === 'jain';
   }
-  if (normalizedUser === 'eggetarian') {
-    return normalizedDish === 'veg' || normalizedDish === 'jain' || normalizedDish === 'eggetarian';
+  if (normalizedUser === 'eggetarian' || normalizedUser === 'egg') {
+    return (
+      normalizedDish === 'veg' ||
+      normalizedDish === 'jain' ||
+      normalizedDish === 'eggetarian' ||
+      normalizedDish === 'egg'
+    );
   }
   return true; // nonveg
 }
 
+function normalizeAllergen(a: string): string {
+  const clean = a.trim().toLowerCase().replace(/[\s-]+/g, '_');
+  if (clean === 'peanuts') return 'peanut';
+  if (clean === 'eggs') return 'egg';
+  if (clean === 'tree_nuts') return 'tree_nut';
+  return clean;
+}
+
 /**
- * Checks whether a dish contains any of the user's declared allergens.
+ * Checks whether a dish contains any of the user's declared allergens (handles singular/plural variants).
  */
 export function findAllergenConflict(userAllergens: string[], dishAllergens: string[]): string[] {
-  const userSet = new Set(userAllergens.map((a) => a.trim().toLowerCase()).filter(Boolean));
-  return dishAllergens.filter((a) => userSet.has(a.trim().toLowerCase()));
+  const userSet = new Set(userAllergens.map(normalizeAllergen).filter(Boolean));
+  return dishAllergens.filter((a) => userSet.has(normalizeAllergen(a)));
 }
 
 /**
