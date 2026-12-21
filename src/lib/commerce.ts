@@ -45,7 +45,6 @@ export async function searchRestaurants(
     include: {
       dishes: {
         where: { isAvailable: true },
-        take: 12,
       },
     },
   });
@@ -58,13 +57,28 @@ export async function searchRestaurants(
     .map((r) => {
       const cuisines = safeJsonParseArray(r.cuisines);
       const etaMinutes = calculateDeliveryEtaMinutes(r.avgPrepTime, user.lat, user.lng, r.lat, r.lng);
-      const safeDishes = r.dishes.filter((d) => {
-        const dishAllergens = safeJsonParseArray(d.allergens);
-        const dietOk = isDishAllowedForDiet(user.diet, d.dietType, d.isJainFriendly);
-        const allergenOk = findAllergenConflict(userAllergens, dishAllergens).length === 0;
-        const priceOk = params.maxPrice ? d.price <= params.maxPrice : true;
-        return dietOk && allergenOk && priceOk;
-      });
+      const safeDishes = r.dishes
+        .filter((d) => {
+          const dishAllergens = safeJsonParseArray(d.allergens);
+          const dietOk = isDishAllowedForDiet(user.diet, d.dietType, d.isJainFriendly);
+          const allergenOk = findAllergenConflict(userAllergens, dishAllergens).length === 0;
+          const priceOk = params.maxPrice ? d.price <= params.maxPrice : true;
+          return dietOk && allergenOk && priceOk;
+        })
+        .sort((a, b) => {
+          // Prioritize dishes matching the search query first
+          const aMatch = queryLower && a.name.toLowerCase().includes(queryLower) ? 1 : 0;
+          const bMatch = queryLower && b.name.toLowerCase().includes(queryLower) ? 1 : 0;
+          if (aMatch !== bMatch) return bMatch - aMatch;
+
+          // For nonveg users (when not filtering vegOnly), prioritize nonveg dishes so they see non-veg options
+          if (user.diet === 'nonveg' && !params.vegOnly) {
+            const aNonVeg = a.dietType === 'nonveg' ? 1 : 0;
+            const bNonVeg = b.dietType === 'nonveg' ? 1 : 0;
+            if (aNonVeg !== bNonVeg) return bNonVeg - aNonVeg;
+          }
+          return b.rating - a.rating;
+        });
 
       const matchesCuisine = !cuisineLower || cuisines.some((c) => c.toLowerCase().includes(cuisineLower));
       const matchesQuery =
