@@ -37,6 +37,7 @@ import {
   Wrench,
   XCircle,
 } from 'lucide-react';
+import { ToolResultView } from './ToolResultView';
 
 interface UserProfile {
   id: string;
@@ -789,14 +790,11 @@ export default function TwiggyGenieApp() {
                           </button>
 
                           {isExpanded && (
-                            <div className="mt-2 space-y-1.5 border-t border-zinc-800 pt-2 font-mono text-[11px] text-zinc-400">
-                              <div>Input: {JSON.stringify(toolPart.input)}</div>
-                              {toolPart.output !== undefined && (
-                                <div className="max-h-40 overflow-y-auto whitespace-pre-wrap text-zinc-300">
-                                  Output: {JSON.stringify(toolPart.output, null, 2)}
-                                </div>
-                              )}
-                            </div>
+                            <ToolResultView
+                              toolName={toolName}
+                              input={toolPart.input}
+                              output={toolPart.output}
+                            />
                           )}
                         </div>
                       );
