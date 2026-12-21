@@ -402,7 +402,7 @@ export default function TwiggyGenieApp() {
                 <input
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  placeholder="Aarav Sharma"
+                  placeholder="Your Name"
                   className="w-full rounded-lg border border-zinc-800 bg-zinc-900/90 px-3 py-2 text-sm text-white outline-none focus:border-orange-500"
                 />
               </div>

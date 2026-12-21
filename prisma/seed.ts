@@ -90,7 +90,7 @@ async function main() {
     data: {
       email: 'demo@twiggy.in',
       passwordHash: demoPasswordHash,
-      name: 'Aarav Sharma',
+      name: 'Twiggy Demo',
       city: 'Bengaluru',
       address: '100 Feet Rd, Indiranagar, Bengaluru',
       lat: 12.9784,
