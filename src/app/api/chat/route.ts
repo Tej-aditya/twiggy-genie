@@ -16,16 +16,23 @@ import {
   updateCartItemQuantity,
   viewCart,
 } from '@/lib/commerce';
-import { safeJsonParseArray } from '@/lib/guardrails';
+import { getCurrentIstHour, getMealTimeForHour, safeJsonParseArray } from '@/lib/guardrails';
 
 export const maxDuration = 60;
 
-function getTimeOfDayHint(): string {
-  const hour = new Date().getHours();
-  if (hour >= 6 && hour < 11) return 'Breakfast time (consider South Indian, idli, dosa, healthy bowls)';
-  if (hour >= 11 && hour < 16) return 'Lunch time (consider thalis, biryani, bowls, fast wraps)';
-  if (hour >= 16 && hour < 19) return 'Evening snack time (consider chaat, rolls, starters, desserts)';
-  return 'Dinner time (consider mains, curries, biryani, pasta, pizzas)';
+function getTimeOfDayHint(): { mealTime: string; hint: string } {
+  const hour = getCurrentIstHour();
+  const mealTime = getMealTimeForHour(hour);
+  if (mealTime === 'breakfast') {
+    return { mealTime, hint: `Morning / Breakfast (${hour}:00 IST) — prioritize South Indian (idli, dosa), healthy bowls` };
+  }
+  if (mealTime === 'lunch') {
+    return { mealTime, hint: `Lunch time (${hour}:00 IST) — prioritize mains, biryani, curries, bowls, wraps (NO breakfast items)` };
+  }
+  if (mealTime === 'snack') {
+    return { mealTime, hint: `Evening snack time (${hour}:00 IST) — prioritize starters, rolls, wraps, desserts` };
+  }
+  return { mealTime, hint: `Dinner time (${hour}:00 IST) — prioritize mains, curries, biryani, pasta, pizzas (NO breakfast items)` };
 }
 
 export async function POST(req: Request) {
@@ -56,6 +63,7 @@ export async function POST(req: Request) {
       : 'No past orders yet.';
 
   const userAllergens = safeJsonParseArray(user.allergens);
+  const timeContext = getTimeOfDayHint();
   const systemPrompt = `You are Twiggy Genie, an expert AI food-ordering assistant for Twiggy across 6 Indian cities.
 
 USER PROFILE:
@@ -65,7 +73,7 @@ USER PROFILE:
 - Diet: ${user.diet}
 - Allergens to strictly avoid: ${userAllergens.length > 0 ? userAllergens.join(', ') : 'None'}
 - Default budget: ₹${user.budget}
-- Current time context: ${getTimeOfDayHint()}
+- Current time context: ${timeContext.hint}
 
 PAST ORDERS (for preference memory / "your usual"):
 ${pastSummary}
@@ -77,7 +85,7 @@ RULES & BEHAVIOR:
    - If diet is "jain": ONLY suggest and add jain-friendly dishes.
    - If diet is "eggetarian": suggest veg, jain, or eggetarian dishes (never meat/seafood).
    - If diet is "nonveg": include/prioritize non-veg dishes when they ask for non-veg or general recommendations, and give veg dishes if they explicitly ask for veg.
-3. MEAL APPROPRIATENESS: When the user asks for lunch or dinner (or it is lunch/dinner time and they ask for a meal), pass mealTime: "lunch" or "dinner" to search_restaurants and get_menu, and NEVER suggest breakfast items (like Masala Dosa or Ghee Roast Idli) unless they explicitly ask for dosa, idli, or breakfast. Suggest proper lunch/dinner mains, curries, biryani, bowls, wraps, or pasta.
+3. TIME-OF-DAY MEAL MATCHING: Current meal window is "${timeContext.mealTime}". Automatically pass mealTime: "${timeContext.mealTime}" to search_restaurants and get_menu unless the user explicitly asks for a different meal (e.g. explicitly asks for dosa/idli/breakfast). Never suggest breakfast items (Masala Dosa, Ghee Roast Idli) during lunch or dinner unless explicitly requested.
 3. If the user speaks in Hinglish (e.g., "kuch spicy aur veg mangwa do 300 ke andar"), understand naturally and reply warmly in the same language/style.
 3. If a request is genuinely ambiguous (e.g. "order food" with no clue of cuisine, mood, or budget), ask ONE concise clarifying question before adding items.
 4. For multi-turn edits ("make it two", "swap the paneer for something less spicy"), inspect the cart with view_cart and update/replace items cleanly.

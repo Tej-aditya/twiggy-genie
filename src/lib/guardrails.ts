@@ -94,3 +94,22 @@ export function safeJsonParseArray(raw: string): string[] {
     return [];
   }
 }
+
+export type MealTime = 'breakfast' | 'lunch' | 'snack' | 'dinner';
+
+export function getCurrentIstHour(): number {
+  const istStr = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata',
+    hour: 'numeric',
+    hour12: false,
+  }).format(new Date());
+  const parsed = Number.parseInt(istStr, 10);
+  return Number.isNaN(parsed) ? new Date().getHours() : parsed % 24;
+}
+
+export function getMealTimeForHour(hour = getCurrentIstHour()): MealTime {
+  if (hour >= 6 && hour < 11) return 'breakfast';
+  if (hour >= 11 && hour < 16) return 'lunch';
+  if (hour >= 16 && hour < 19) return 'snack';
+  return 'dinner';
+}

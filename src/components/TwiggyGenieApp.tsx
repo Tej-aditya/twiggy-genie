@@ -568,6 +568,16 @@ export default function TwiggyGenieApp() {
               <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-400">
                 <ShieldCheck className="h-3 w-3" /> MCP /mcp Active
               </span>
+              <span className="hidden items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-medium text-amber-300 sm:inline-flex">
+                <Clock className="h-3 w-3" />{' '}
+                {(() => {
+                  const h = new Date().getHours();
+                  if (h >= 6 && h < 11) return 'Breakfast Mode';
+                  if (h >= 11 && h < 16) return 'Lunch Mode';
+                  if (h >= 16 && h < 19) return 'Snack Mode';
+                  return 'Dinner Mode';
+                })()}
+              </span>
             </div>
             <p className="text-[11px] text-zinc-400">120 Restaurants · 3,000 Dishes · Code-Enforced Guardrails</p>
           </div>

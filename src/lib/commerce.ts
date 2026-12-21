@@ -3,8 +3,10 @@ import type { User } from '@prisma/client';
 import { prisma } from './prisma';
 import {
   HIGH_VALUE_THRESHOLD_INR,
+  type MealTime,
   calculateDeliveryEtaMinutes,
   findAllergenConflict,
+  getMealTimeForHour,
   isDishAllowedForDiet,
   safeJsonParseArray,
   sanitizeUntrustedText,
@@ -66,11 +68,18 @@ export async function searchRestaurants(
   const userAllergens = safeJsonParseArray(user.allergens);
   const queryLower = params.query?.trim().toLowerCase() ?? '';
   const cuisineLower = params.cuisine?.trim().toLowerCase() ?? '';
+  const explicitBreakfastQuery =
+    queryLower.includes('breakfast') ||
+    queryLower.includes('dosa') ||
+    queryLower.includes('idli') ||
+    queryLower.includes('south indian');
+  const activeMealTime: MealTime = params.mealTime ?? getMealTimeForHour();
   const excludeBreakfast =
-    params.mealTime === 'lunch' ||
-    params.mealTime === 'dinner' ||
-    queryLower.includes('lunch') ||
-    queryLower.includes('dinner');
+    !explicitBreakfastQuery &&
+    (activeMealTime === 'lunch' ||
+      activeMealTime === 'dinner' ||
+      queryLower.includes('lunch') ||
+      queryLower.includes('dinner'));
 
   const results = restaurants
     .map((r) => {
@@ -90,6 +99,18 @@ export async function searchRestaurants(
           const aMatch = queryLower && a.name.toLowerCase().includes(queryLower) ? 1 : 0;
           const bMatch = queryLower && b.name.toLowerCase().includes(queryLower) ? 1 : 0;
           if (aMatch !== bMatch) return bMatch - aMatch;
+
+          // Time-of-day relevance: breakfast dishes in morning, snacks/starters in evening
+          if (activeMealTime === 'breakfast') {
+            const aBk = isBreakfastDish(a.name, a.category) ? 1 : 0;
+            const bBk = isBreakfastDish(b.name, b.category) ? 1 : 0;
+            if (aBk !== bBk) return bBk - aBk;
+          } else if (activeMealTime === 'snack') {
+            const isSnack = (cat: string) => ['Starters', 'Fast Food', 'Desserts'].includes(cat);
+            const aSn = isSnack(a.category) ? 1 : 0;
+            const bSn = isSnack(b.category) ? 1 : 0;
+            if (aSn !== bSn) return bSn - aSn;
+          }
 
           // For nonveg users (when not filtering vegOnly), prioritize nonveg dishes so they see non-veg options
           if (user.diet === 'nonveg' && !params.vegOnly) {
@@ -141,6 +162,7 @@ export async function searchRestaurants(
 
   return {
     city: targetCity,
+    mealTime: activeMealTime,
     count: results.length,
     restaurants: results,
   };
