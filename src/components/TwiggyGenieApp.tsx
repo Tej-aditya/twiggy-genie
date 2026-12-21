@@ -816,12 +816,12 @@ export default function TwiggyGenieApp() {
               <button
                 type="button"
                 onClick={handleVoiceInput}
-                title="Voice Ordering (Speech-to-Text)"
+                title={isListening ? 'Listening... click to stop' : 'Voice Ordering (Speech-to-Text)'}
                 className={`rounded-lg p-1.5 transition ${
                   isListening ? 'bg-red-500/20 text-red-400' : 'text-zinc-400 hover:text-white'
                 }`}
               >
-                {isListening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
+                <Mic className={`h-4 w-4 ${isListening ? 'animate-pulse' : ''}`} />
               </button>
 
               <input
