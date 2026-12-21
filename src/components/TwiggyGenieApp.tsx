@@ -104,6 +104,16 @@ const QUICK_PROMPTS = [
   { label: 'My Usual', prompt: 'What was my usual order? Suggest something similar.' },
 ];
 
+function formatSpeechText(raw: string): string {
+  return raw
+    .replace(/[*_`#]/g, '')
+    .replace(/\b(confirmation|order|restaurant|dish)\s*id\s*:?\s*[a-zA-Z0-9_-]+/gi, '')
+    .replace(/\b(cmx[a-z0-9]{10,}|twiggy-[a-z0-9-]+|[RD]\d{3,4})\b/gi, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 220);
+}
+
 function getToolIcon(toolName: string) {
   switch (toolName) {
     case 'search_restaurants':
@@ -192,10 +202,11 @@ export default function TwiggyGenieApp() {
           .filter((p): p is { type: 'text'; text: string } => p.type === 'text')
           .map((p) => p.text)
           .join(' ');
-        if (text) {
+        const spoken = formatSpeechText(text);
+        if (spoken) {
           window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(text.slice(0, 350));
-          utter.rate = 1.05;
+          const utter = new SpeechSynthesisUtterance(spoken);
+          utter.rate = 1.08;
           window.speechSynthesis.speak(utter);
         }
       }
@@ -339,6 +350,11 @@ export default function TwiggyGenieApp() {
   }
 
   async function handleVoiceInput() {
+    // Immediately stop any AI speech so it never talks over the user
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+
     if (isListening && mediaRecorderRef.current) {
       mediaRecorderRef.current.stop();
       return;
@@ -413,6 +429,9 @@ export default function TwiggyGenieApp() {
   function handleSendChat(text: string) {
     const trimmed = text.trim();
     if (!trimmed || isChatLoading) return;
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
     setChatInput('');
     sendMessage({ text: trimmed });
   }
@@ -847,8 +866,15 @@ export default function TwiggyGenieApp() {
 
               <button
                 type="button"
-                onClick={() => setTtsEnabled((v) => !v)}
-                title="Toggle Voice Replies (Text-to-Speech)"
+                onClick={() => {
+                  setTtsEnabled((prev) => {
+                    if (prev && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+                      window.speechSynthesis.cancel();
+                    }
+                    return !prev;
+                  });
+                }}
+                title={ttsEnabled ? 'Voice replies ON (click to mute)' : 'Voice replies OFF (click to enable)'}
                 className={`rounded-lg p-1.5 transition ${
                   ttsEnabled ? 'bg-orange-500/20 text-orange-400' : 'text-zinc-400 hover:text-white'
                 }`}
